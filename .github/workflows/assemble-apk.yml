@@ -1,0 +1,54 @@
+name: Assemble single APK asset
+
+# Joins the uploaded .partNN assets into one APK and publishes it as a
+# single release asset, so the founder can download one file in a browser.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download parts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p parts
+          for i in 00 01 02 03 04 05; do
+            gh release download dev37 \
+              --repo "${{ github.repository }}" \
+              --pattern "jumi-voice-debug.apk.part${i}" \
+              --dir parts --clobber
+          done
+          ls -l parts
+
+      - name: Join and verify
+        run: |
+          set -euo pipefail
+          cat parts/jumi-voice-debug.apk.part00 \
+              parts/jumi-voice-debug.apk.part01 \
+              parts/jumi-voice-debug.apk.part02 \
+              parts/jumi-voice-debug.apk.part03 \
+              parts/jumi-voice-debug.apk.part04 \
+              parts/jumi-voice-debug.apk.part05 > jumi-voice-debug.apk
+          SIZE=$(stat -c %s jumi-voice-debug.apk)
+          SHA=$(sha256sum jumi-voice-debug.apk | cut -d' ' -f1)
+          echo "size=$SIZE"
+          echo "sha256=$SHA"
+          test "$SIZE" = "536529454" || { echo "SIZE MISMATCH"; exit 1; }
+          test "$SHA" = "c46c4c3793111846e4013e672fb6a8cbe1db8d824057c3a8b964636b5f41e556" || { echo "SHA MISMATCH"; exit 1; }
+          echo "verified"
+
+      - name: Publish single asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release upload dev37 jumi-voice-debug.apk \
+            --repo "${{ github.repository }}" --clobber
